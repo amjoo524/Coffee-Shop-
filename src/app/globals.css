@@ -1,0 +1,309 @@
+@import "tailwindcss";
+
+/* ============================================================
+   KOH-E-CUP LANDING: 3D SCROLL STORY
+   Each .story-track gets --p (0 -> 1) from useChapterProgress.
+   Only transform + opacity are animated, so it stays on the GPU.
+   ============================================================ */
+
+.story-track { --p: 0; position: relative; height: 230vh; }
+.story-track--long { height: 280vh; }
+
+.story-stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 76px 20px 84px; /* room for navbar + progress pill */
+}
+
+.story-visual {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 28rem;
+  perspective: 900px;
+}
+
+.scene-box {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 280px;
+  height: 300px;
+  margin: -150px 0 0 -140px;
+  transform-style: preserve-3d;
+}
+@media (max-height: 720px) { .scene-box { scale: 0.86; } }
+@media (max-height: 620px) { .scene-box { scale: 0.7; } }
+
+/* ---------- beans (shared) ---------- */
+.bean-pile { position: absolute; inset: 0; transform-style: preserve-3d; }
+.bean {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 69px;
+  margin: -35px 0 0 -23px;
+  transform:
+    translate3d(
+      calc(var(--x) * 1px),
+      calc(var(--y) * 1px + (1 - var(--b, 1)) * var(--d) * 150px),
+      calc(var(--d) * 50px * var(--b, 1))
+    )
+    rotate(calc(var(--r) * 1deg + var(--p) * var(--d) * 50deg))
+    scale(var(--s));
+}
+.bean svg { display: block; width: 100%; height: 100%; }
+.bean-pile--green { color: #86a84b; }
+.bean-pile--roast { color: #4a2915; }
+.bean-pile--green .bean { opacity: calc(1 - var(--h, 0)); }
+.bean-pile--roast .bean { opacity: var(--h, 1); }
+
+/* ---------- Chapter 1: origin ---------- */
+.ch1 .story-stage {
+  background: linear-gradient(180deg, #fde9cf 0%, #fbf1e3 45%, #e9efe9 100%);
+  color: #292524;
+}
+.ch1 .story-visual { z-index: 1; }
+.ch1 .sun {
+  position: absolute;
+  left: 50%;
+  top: 16%;
+  width: 120px;
+  height: 120px;
+  margin-left: -60px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffd58a 0%, #ffb866 55%, rgba(255, 184, 102, 0) 72%);
+  transform: translate3d(calc(var(--p) * 80px - 40px), calc(var(--p) * -50px), 0);
+}
+.mtn { position: absolute; left: -6%; right: -6%; bottom: 0; pointer-events: none; }
+.mtn svg { display: block; width: 100%; height: 100%; }
+.mtn--far  { height: 46%; color: #c3ccd2; z-index: 0; transform: translate3d(0, calc(var(--p) * 24px), 0) scale(1.04); transform-origin: 50% 100%; }
+.mtn--mid  { height: 36%; color: #93a4ab; z-index: 0; transform: translate3d(0, calc(var(--p) * 60px), 0); }
+.mtn--near { height: 26%; color: #44594c; z-index: 2; transform: translate3d(0, calc(var(--p) * 110px), 0) scale(calc(1 + var(--p) * 0.06)); transform-origin: 50% 100%; }
+.ch1 .bean-scene {
+  --b: clamp(0, calc((var(--p) - 0.12) * 2.2), 1); /* beans rise from behind the hill */
+  transform: rotateX(calc(var(--p) * 14deg)) rotateY(calc(var(--p) * -18deg));
+}
+
+/* ---------- Chapter 2: roasting ---------- */
+.ch2 .story-stage {
+  background: radial-gradient(120% 80% at 50% 70%, #6b2d12 0%, #2a150b 60%, #1a0e07 100%);
+  color: #fff7ed;
+}
+.ch2 .story-visual { --h: clamp(0, calc((var(--p) - 0.2) * 1.7), 1); } /* green -> roasted */
+.ch2 .bean-scene { transform: rotateX(calc(var(--p) * 30deg - 6deg)) rotateY(calc(var(--p) * 60deg - 30deg)); }
+.roast-glow {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 340px;
+  height: 340px;
+  margin: -170px 0 0 -170px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 140, 40, 0.55) 0%, rgba(255, 90, 20, 0.22) 45%, rgba(255, 90, 20, 0) 70%);
+  opacity: calc(0.25 + var(--p) * 0.75);
+  transform: scale(calc(0.8 + var(--p) * 0.45));
+}
+.aroma {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  height: 90px;
+  margin: -190px 0 0 -20px;
+  opacity: calc(var(--h) * 0.8);
+  transform: translate3d(calc(var(--ax) * 1px), calc(var(--p) * var(--ay) * -1px), 0);
+}
+.aroma svg { display: block; width: 100%; height: 100%; }
+
+/* ---------- Chapter 3: grind & extraction ---------- */
+.ch3 .story-stage { background: linear-gradient(180deg, #f6ede0 0%, #efe0cb 100%); color: #2b1a10; }
+.ch3 .story-visual {
+  --g: clamp(0, calc(var(--p) * 2.2), 1);            /* beans drop in */
+  --e: clamp(0, calc((var(--p) - 0.45) * 3), 1);     /* espresso stream */
+  --c: clamp(0, calc((var(--p) - 0.55) * 2.4), 1);   /* glass fills */
+}
+.extract-scene { transform: rotateX(calc(var(--p) * 12deg)); transform-origin: 50% 80%; }
+.grinder { position: absolute; left: 65px; top: 0; width: 150px; }
+.hopper { height: 56px; background: #2b1a10; clip-path: polygon(0 0, 100% 0, 80% 100%, 20% 100%); }
+.burr { width: 110px; height: 110px; margin: -6px auto 0; transform: rotate(calc(var(--p) * 1080deg)); }
+.burr svg { display: block; width: 100%; height: 100%; }
+.drop-bean {
+  position: absolute;
+  left: 50%;
+  top: -34px;
+  width: 22px;
+  height: 33px;
+  margin-left: calc(var(--dx) * 1px - 11px);
+  color: #4a2915;
+  opacity: calc(1 - var(--g) * 0.9);
+  transform: translate3d(0, calc(var(--g) * var(--k) * 52px), 0) rotate(calc(var(--g) * 120deg)) scale(calc(1 - var(--g) * 0.4));
+}
+.drop-bean svg { display: block; width: 100%; height: 100%; }
+.grounds {
+  position: absolute;
+  left: 105px;
+  top: 150px;
+  width: 70px;
+  height: 22px;
+  border-radius: 70px 70px 0 0;
+  background: #3b2417;
+  transform-origin: 50% 100%;
+  transform: scale(var(--g));
+}
+.portafilter { position: absolute; left: 95px; top: 160px; width: 90px; height: 18px; background: #1f1209; border-radius: 0 0 40px 40px; }
+.portafilter::after { content: ''; position: absolute; left: 100%; top: 4px; width: 70px; height: 9px; background: #1f1209; border-radius: 6px; }
+.stream {
+  position: absolute;
+  left: 138px;
+  top: 178px;
+  width: 4px;
+  height: 72px;
+  background: linear-gradient(#6b3a1c, #3b1f0d);
+  transform-origin: 50% 0;
+  transform: scaleY(var(--e));
+}
+.shot {
+  position: absolute;
+  left: 106px;
+  top: 250px;
+  width: 68px;
+  height: 50px;
+  overflow: hidden;
+  border: 3px solid rgba(43, 26, 16, 0.55);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.shot-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #c8905a 0 14%, #4a2410 14% 100%);
+  transform-origin: 50% 100%;
+  transform: scaleY(var(--c));
+}
+
+/* ---------- Chapter 4: cup, pulse & seat ---------- */
+.ch4 .story-stage { background: linear-gradient(180deg, #f6ede0 0%, #f5f5f4 100%); color: #2b1a10; }
+.ch4 .story-visual {
+  --f: clamp(0, calc(var(--p) * 1.8 - 0.1), 1);      /* cup fills */
+  --r: clamp(0, calc((var(--p) - 0.72) * 4), 1);     /* photo reveal */
+}
+.pour {
+  position: absolute;
+  left: 137px;
+  top: -30px;
+  width: 6px;
+  height: 150px;
+  border-radius: 3px;
+  background: linear-gradient(#7a4421, #4a2410);
+  transform-origin: 50% 0;
+  transform: scaleY(clamp(0, calc(var(--p) * 8), 1));
+  opacity: calc(1 - clamp(0, calc((var(--p) - 0.5) * 6), 1));
+}
+.cup-group { position: absolute; inset: 0; opacity: calc(1 - var(--r)); }
+.cup {
+  position: absolute;
+  left: 60px;
+  top: 120px;
+  width: 160px;
+  height: 120px;
+  overflow: hidden;
+  background: #f7efe4;
+  border: 3px solid #d9c6ae;
+  border-radius: 4px 4px 80px 80px / 4px 4px 70px 70px;
+}
+.cup-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #c18a55 0 9%, #4a2410 9% 100%);
+  transform-origin: 50% 100%;
+  transform: scaleY(var(--f));
+}
+.cup-rim {
+  position: absolute;
+  left: 60px;
+  top: 110px;
+  width: 160px;
+  height: 20px;
+  border-radius: 50%;
+  background: #5a2d14;
+  border: 3px solid #d9c6ae;
+  opacity: clamp(0, calc((var(--f) - 0.85) * 6), 1);
+}
+.cup-handle { position: absolute; left: 214px; top: 136px; width: 46px; height: 58px; border: 9px solid #e9dac6; border-left: 0; border-radius: 0 40px 40px 0; }
+.saucer { position: absolute; left: 34px; top: 236px; width: 212px; height: 22px; border-radius: 50%; background: #e6d5bd; box-shadow: 0 6px 12px rgba(43, 26, 16, 0.18); }
+.steam { position: absolute; top: 40px; width: 30px; height: 70px; opacity: clamp(0, calc((var(--p) - 0.55) * 4), 1); transform: translate3d(0, calc(var(--p) * -18px), 0); }
+.steam svg { display: block; width: 100%; height: 100%; }
+.steam--a { left: 112px; }
+.steam--b { left: 146px; }
+.cup-photo {
+  position: absolute;
+  left: 30px;
+  top: 55px;
+  width: 220px;
+  height: 220px;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 18px 40px rgba(43, 26, 16, 0.35);
+  opacity: var(--r);
+  transform: rotateX(calc((1 - var(--r)) * 45deg)) scale(calc(0.8 + var(--r) * 0.2));
+}
+.scroll-cue {
+  position: absolute;
+  bottom: 60px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  opacity: clamp(0, calc((var(--p) - 0.85) * 7), 1);
+}
+
+/* ---------- Koh-e-Cup 3D Landing Theme ---------- */
+.kc-landing {
+  --kc-green-deep: #0b2a22;
+  --kc-green-mid: #0f3d2e;
+  --kc-amber: #f2a43a;
+  --kc-cream: #f7f2e7;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  background-color: var(--kc-green-deep);
+  color: var(--kc-cream);
+}
+
+.kc-display {
+  font-family: var(--font-display), system-ui, sans-serif;
+}
+
+.kc-hero {
+  background: radial-gradient(
+    ellipse 85% 75% at 72% 45%,
+    #16533f 0%,
+    var(--kc-green-mid) 45%,
+    var(--kc-green-deep) 100%
+  );
+}
+
+.kc-hero-glow {
+  background: radial-gradient(
+    circle 420px at 72% 48%,
+    rgba(242, 164, 58, 0.18) 0%,
+    rgba(242, 164, 58, 0) 70%
+  );
+}
+
+/* ---------- Reduced motion: no pinning, show final state ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .story-track,
+  .story-track--long { --p: 1; height: auto; }
+  .story-stage { position: relative; height: auto; padding: 56px 20px; gap: 24px; }
+  .story-visual { flex: none; height: 340px; }
+  .scroll-cue { display: none; }
+}
