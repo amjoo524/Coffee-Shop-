@@ -1,4 +1,5 @@
 import { MenuCategory, MenuItem, Zone } from '@/types';
+import { MockOrder } from '@/types/order';
 
 export const CAFE_INFO = {
   name: 'Koh-e-Cup Cafe',
@@ -94,5 +95,50 @@ export const MOCK_MENU_ITEMS: MenuItem[] = [
     note: 'Flaky, golden layers baked fresh',
     price: 420,
     isAvailable: true,
+  },
+];
+
+export const MOCK_ORDERS: MockOrder[] = [
+  {
+    id: 'ORD-104',
+    customerName: 'Bilal Ahmed',
+    phone: '0300-5550192',
+    pickupTime: 'ASAP (~10-15 min)',
+    paymentMethod: 'COD',
+    zoneName: 'Work/Quiet',
+    heldSeats: 2,
+    status: 'Received',
+    createdMinutesAgo: 2,
+    items: [
+      { name: 'Flat White', qty: 1, price: 580 },
+      { name: 'Butter Croissant', qty: 1, price: 420 },
+    ],
+    total: 1000,
+  },
+  {
+    id: 'ORD-103',
+    customerName: 'Sana Karim',
+    phone: '0312-4409811',
+    pickupTime: 'In 20 minutes',
+    paymentMethod: 'COUNTER',
+    zoneName: 'Window',
+    heldSeats: 1,
+    status: 'Preparing',
+    createdMinutesAgo: 7,
+    items: [{ name: 'Classic Cappuccino', qty: 2, price: 550 }],
+    total: 1100,
+  },
+  {
+    id: 'ORD-102',
+    customerName: 'Daniyal Baig',
+    phone: '0345-8812304',
+    pickupTime: 'ASAP (~10-15 min)',
+    paymentMethod: 'COD',
+    zoneName: 'Takeaway',
+    heldSeats: 0,
+    status: 'Ready',
+    createdMinutesAgo: 12,
+    items: [{ name: 'Iced Americano', qty: 2, price: 480 }],
+    total: 960,
   },
 ];
