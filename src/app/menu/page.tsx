@@ -4,22 +4,38 @@ import { CAFE_INFO, MOCK_CATEGORIES, MOCK_MENU_ITEMS } from '@/lib/mock-data';
 
 export default function MenuPage() {
   return (
-    <main className="min-h-screen bg-stone-100 text-stone-900">
-      <div className="mx-auto max-w-xl px-4 py-8 space-y-6">
-        <header className="flex items-center justify-between gap-3">
+    <main className="relative min-h-screen overflow-x-hidden bg-stone-950 text-stone-100">
+      {/* Subtle Top Ambient Glow */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-96 bg-gradient-to-b from-amber-950/25 via-stone-950/0 to-transparent" />
+
+      <div className="relative mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-800/80 pb-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
               {CAFE_INFO.name}
             </p>
-            <h1 className="mt-0.5 text-2xl font-bold text-stone-900">Menu</h1>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-stone-100 sm:text-3xl">
+              Craft Coffee &amp; Bakery Menu
+            </h1>
+            <p className="mt-1 text-xs text-stone-400 sm:text-sm">
+              {CAFE_INFO.hours} • {CAFE_INFO.address}
+            </p>
           </div>
 
-          <Link
-            href="/"
-            className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-800 hover:bg-stone-50"
-          >
-            Back to Home
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/order"
+              className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/20"
+            >
+              Cart &amp; Seat Hold
+            </Link>
+            <Link
+              href="/"
+              className="rounded-xl border border-stone-800 bg-stone-900 px-4 py-2.5 text-xs font-semibold text-stone-300 transition hover:border-stone-700 hover:text-white"
+            >
+              ← Home
+            </Link>
+          </div>
         </header>
 
         <MenuBrowser categories={MOCK_CATEGORIES} items={MOCK_MENU_ITEMS} />
