@@ -1,8 +1,9 @@
 'use client';
 
+import { useEffect, useState, type MutableRefObject } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
-import type { MutableRefObject } from 'react';
+import { useRouter } from 'next/navigation';
+import { Armchair, ArrowRight, Coffee } from 'lucide-react';
 import { HERO_DRINKS, type StoryProgressState } from '@/lib/storyProgress';
 
 interface HeroProps {
@@ -14,6 +15,7 @@ interface HeroProps {
   onSelectDrink: (index: number) => void;
   progressRef: MutableRefObject<StoryProgressState>;
   showPosterFallback: boolean;
+  defaultZoneId?: string;
 }
 
 export function Hero({
@@ -25,13 +27,39 @@ export function Hero({
   onSelectDrink,
   progressRef,
   showPosterFallback,
+  defaultZoneId,
 }: HeroProps) {
+  const router = useRouter();
+  const [navigatingTo, setNavigatingTo] = useState<'menu' | 'order' | null>(
+    null
+  );
+
   const activeDrink = HERO_DRINKS[activeDrinkIndex] ?? HERO_DRINKS[0];
+
+  useEffect(() => {
+    router.prefetch('/menu');
+    router.prefetch('/order');
+  }, [router]);
+
+  const handleBrowseMenu = () => {
+    setNavigatingTo('menu');
+    router.push('/menu');
+  };
+
+  const handleOrderHoldSeat = () => {
+    setNavigatingTo('order');
+    const target = defaultZoneId
+      ? `/order?zone=${encodeURIComponent(defaultZoneId)}`
+      : '/order';
+    router.push(target);
+  };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    progressRef.current.pointerX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    progressRef.current.pointerY = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+    progressRef.current.pointerX =
+      ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    progressRef.current.pointerY =
+      ((e.clientY - rect.top) / rect.height) * 2 - 1;
   };
 
   return (
@@ -79,18 +107,32 @@ export function Hero({
           </p>
 
           <div className="mt-7 flex flex-wrap gap-3">
-            <Link
-              href="/menu"
-              className="rounded-full bg-[var(--kc-amber)] px-6 py-3 text-sm font-bold text-[#0b2a22] transition hover:brightness-110"
+            <button
+              type="button"
+              onClick={handleBrowseMenu}
+              disabled={navigatingTo !== null}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--kc-amber)] px-6 py-3 text-sm font-bold text-[#0b2a22] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-75 cursor-pointer"
             >
-              Browse Menu
-            </Link>
-            <Link
-              href="/order"
-              className="rounded-full border border-[var(--kc-cream)]/40 bg-white/10 px-6 py-3 text-sm font-semibold text-[var(--kc-cream)] transition hover:bg-white/20"
+              <Coffee className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {navigatingTo === 'menu' ? 'Opening Menu...' : 'Browse Menu'}
+              </span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOrderHoldSeat}
+              disabled={navigatingTo !== null}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-[var(--kc-cream)]/40 bg-white/10 px-6 py-3 text-sm font-semibold text-[var(--kc-cream)] transition hover:bg-white/20 active:scale-[0.99] disabled:opacity-75 cursor-pointer"
             >
-              Order + Hold Seat
-            </Link>
+              <Armchair className="h-4 w-4 text-[var(--kc-amber)]" aria-hidden="true" />
+              <span>
+                {navigatingTo === 'order'
+                  ? 'Opening Seat Hold...'
+                  : 'Order + Hold Seat'}
+              </span>
+            </button>
           </div>
 
           {/* 4-drink thumbnail switcher */}

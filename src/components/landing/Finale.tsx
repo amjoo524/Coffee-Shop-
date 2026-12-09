@@ -1,15 +1,31 @@
 'use client';
 
+import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { Armchair, ArrowRight, Coffee } from 'lucide-react';
 
 const FINALE_TITLE = 'YOUR SEAT IS WAITING';
 
-export function Finale({ reducedMotion = false }: { reducedMotion?: boolean }) {
+export function Finale({
+  reducedMotion = false,
+  defaultZoneId,
+}: {
+  reducedMotion?: boolean;
+  defaultZoneId?: string;
+}) {
+  const [navigatingTo, setNavigatingTo] = useState<'menu' | 'order' | null>(
+    null
+  );
+
+  const orderHref = defaultZoneId
+    ? `/order?zone=${encodeURIComponent(defaultZoneId)}`
+    : '/order';
+
   return (
     <section
       aria-labelledby="finale-title"
-      className="relative z-20 mx-auto max-w-6xl px-5 py-20"
+      className="relative z-30 mx-auto max-w-6xl px-5 py-20"
     >
       <div className="relative isolate overflow-hidden rounded-3xl border border-white/15 bg-[#0f3d2e] shadow-2xl">
         <Image
@@ -17,11 +33,11 @@ export function Finale({ reducedMotion = false }: { reducedMotion?: boolean }) {
           alt="Fresh coffee and pastries ready for pickup"
           fill
           sizes="(min-width: 1024px) 1152px, 100vw"
-          className="object-cover opacity-35"
+          className="pointer-events-none object-cover opacity-35"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0b2a22]/95 via-[#0b2a22]/80 to-[#0b2a22]/55" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b2a22]/95 via-[#0b2a22]/80 to-[#0b2a22]/55" />
 
-        <div className="relative z-10 max-w-2xl p-8 sm:p-14">
+        <div className="relative z-20 max-w-2xl p-8 sm:p-14">
           <p className="text-xs font-bold uppercase tracking-[0.22em] text-[var(--kc-amber)]">
             Order Ahead · Gilgit-Baltistan
           </p>
@@ -50,18 +66,41 @@ export function Finale({ reducedMotion = false }: { reducedMotion?: boolean }) {
             Pick your pickup time, choose a zone, and we hold your seat while your espresso is pulled.
           </p>
 
-          <div className="mt-8 flex flex-wrap gap-3">
+          <div className="relative z-30 mt-8 flex flex-wrap gap-3">
             <Link
-              href="/order"
-              className="rounded-full bg-[var(--kc-amber)] px-7 py-3.5 text-sm font-bold text-[#0b2a22] transition hover:brightness-110"
+              href={orderHref}
+              prefetch={true}
+              onClick={(e) => {
+                e.stopPropagation();
+                setNavigatingTo('order');
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--kc-amber)] px-7 py-3.5 text-sm font-bold text-[#0b2a22] transition hover:brightness-110 active:scale-[0.99] cursor-pointer"
             >
-              Order + Hold Seat
+              <Armchair className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {navigatingTo === 'order'
+                  ? 'Opening Seat Hold...'
+                  : 'Order + Hold Seat'}
+              </span>
             </Link>
+
             <Link
               href="/menu"
-              className="rounded-full border border-[var(--kc-cream)]/40 bg-white/10 px-7 py-3.5 text-sm font-semibold text-[var(--kc-cream)] transition hover:bg-white/20"
+              prefetch={true}
+              onClick={(e) => {
+                e.stopPropagation();
+                setNavigatingTo('menu');
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-[var(--kc-cream)]/40 bg-white/10 px-7 py-3.5 text-sm font-semibold text-[var(--kc-cream)] transition hover:bg-white/20 active:scale-[0.99] cursor-pointer"
             >
-              Browse Menu
+              <Coffee
+                className="h-4 w-4 text-[var(--kc-amber)]"
+                aria-hidden="true"
+              />
+              <span>
+                {navigatingTo === 'menu' ? 'Opening Menu...' : 'Browse Menu'}
+              </span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
         </div>
