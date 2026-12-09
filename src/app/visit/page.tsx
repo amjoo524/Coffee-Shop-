@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -29,18 +32,26 @@ const WEEKLY_HOURS = [
 ];
 
 export default function VisitPage() {
-  const todayLabel = new Intl.DateTimeFormat('en-US', {
-    weekday: 'long',
-    timeZone: 'Asia/Karachi',
-  }).format(new Date());
+  const [todayLabel, setTodayLabel] = useState<string>('Tuesday');
 
+  useEffect(() => {
+    const day = new Intl.DateTimeFormat('en-US', {
+      weekday: 'long',
+      timeZone: 'Asia/Karachi',
+    }).format(new Date());
+    setTodayLabel(day);
+  }, []);
+
+  const cafeInfo = CAFE_INFO as Record<string, unknown>;
   const todayHours =
-    'todayHours' in CAFE_INFO && CAFE_INFO.todayHours
-      ? String(CAFE_INFO.todayHours)
-      : CAFE_INFO.hours;
+    typeof cafeInfo.todayHours === 'string' && cafeInfo.todayHours.trim()
+      ? cafeInfo.todayHours.trim()
+      : typeof cafeInfo.hours === 'string' && cafeInfo.hours.trim()
+        ? cafeInfo.hours.trim()
+        : '8:00 AM – 10:30 PM';
 
   return (
-    <div className="kc-landing min-h-screen flex flex-col">
+    <div className="kc-landing flex min-h-screen flex-col">
       <Navbar />
 
       <main className="flex-1">
