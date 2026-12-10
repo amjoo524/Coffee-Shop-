@@ -1,62 +1,102 @@
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
+'use client';
 
-export interface CartItem {
-  id: string;
-  name: string;
-  price: number;
-  quantity: number;
-  image?: string;
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { MenuItem } from '@/types';
+
+export interface CartEntry {
+  item: MenuItem;
+  qty: number;
 }
 
 interface CartStore {
-  items: CartItem[];
-  addItem: (item: CartItem) => void;
-  removeItem: (id: string) => void;
-  updateQuantity: (id: string, quantity: number) => void;
+  items: CartEntry[];
+  addItem: (item: MenuItem) => void;
+  updateQty: (itemId: string, qty: number) => void;
+  removeItem: (itemId: string) => void;
   clearCart: () => void;
-  getTotalPrice: () => number;
+}
+
+function isValidCartEntry(entry: unknown): entry is CartEntry {
+  if (!entry || typeof entry !== 'object') return false;
+  const candidate = entry as CartEntry;
+  return (
+    Boolean(candidate.item) &&
+    typeof candidate.item.id === 'string' &&
+    typeof candidate.item.price === 'number' &&
+    Number.isFinite(candidate.item.price) &&
+    typeof candidate.qty === 'number' &&
+    candidate.qty > 0
+  );
 }
 
 export const useCart = create<CartStore>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       items: [],
-      
+
       addItem: (item) => {
-        const currentItems = get().items;
-        const existingIndex = currentItems.findIndex((i) => i.id === item.id);
-        if (existingIndex > -1) {
-          const updated = [...currentItems];
-          updated[existingIndex].quantity += item.quantity || 1;
-          set({ items: updated });
-        } else {
-          set({ items: [...currentItems, { ...item, quantity: item.quantity || 1 }] });
-        }
-      },
-
-      removeItem: (id) => {
-        set({ items: get().items.filter((i) => i.id !== id) });
-      },
-
-      updateQuantity: (id, quantity) => {
-        if (quantity <= 0) {
-          get().removeItem(id);
+        if (!item || typeof item.id !== 'string' || typeof item.price !== 'number') {
           return;
         }
-        set({
-          items: get().items.map((i) => (i.id === id ? { ...i, quantity } : i)),
+
+        set((state) => {
+          const cleanItems = state.items.filter(isValidCartEntry);
+          const existingIndex = cleanItems.findIndex(
+            (entry) => entry.item.id === item.id
+          );
+
+          if (existingIndex > -1) {
+            const next = [...cleanItems];
+            next[existingIndex] = {
+              ...next[existingIndex],
+              qty: next[existingIndex].qty + 1,
+            };
+            return { items: next };
+          }
+
+          return {
+            items: [...cleanItems, { item, qty: 1 }],
+          };
         });
       },
 
-      clearCart: () => set({ items: [] }),
+      updateQty: (itemId, qty) => {
+        set((state) => {
+          const cleanItems = state.items.filter(isValidCartEntry);
 
-      getTotalPrice: () => {
-        return get().items.reduce((total, item) => total + item.price * item.quantity, 0);
+          if (qty <= 0) {
+            return {
+              items: cleanItems.filter((entry) => entry.item.id !== itemId),
+            };
+          }
+
+          return {
+            items: cleanItems.map((entry) =>
+              entry.item.id === itemId ? { ...entry, qty } : entry
+            ),
+          };
+        });
       },
+
+      removeItem: (itemId) => {
+        set((state) => ({
+          items: state.items
+            .filter(isValidCartEntry)
+            .filter((entry) => entry.item.id !== itemId),
+        }));
+      },
+
+      clearCart: () => set({ items: [] }),
     }),
     {
-      name: "coffee-shop-cart-storage", // Yeh localStorage mein cart save rakhega refresh par bhi
+      name: 'k2-roastery-cart',
+      storage: createJSONStorage(() => localStorage),
+      onRehydrateStorage: () => (state) => {
+        if (state && Array.isArray(state.items)) {
+          state.items = state.items.filter(isValidCartEntry);
+        }
+      },
     }
   )
 );

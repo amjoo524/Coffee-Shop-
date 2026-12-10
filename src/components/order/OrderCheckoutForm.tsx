@@ -23,7 +23,7 @@ import { useCart } from '@/hooks/UseCart';
 import { MOCK_MENU_ITEMS, MOCK_ZONES } from '@/lib/mock-data';
 
 const OrderHero3D = dynamic(
-  () => import('@/components/orders/OrderHero3D').then((mod) => mod.OrderHero3D),
+  () => import('@/components/order/OrderHero3D').then((mod) => mod.OrderHero3D),
   {
     ssr: false,
     loading: () => (

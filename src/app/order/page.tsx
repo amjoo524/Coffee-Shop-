@@ -1,371 +1,633 @@
-"use client";
+'use client';
 
-import React, { useState, useEffect, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import Link from "next/link";
-import { 
-  ShoppingBag, 
-  Trash2, 
-  Plus, 
-  Minus, 
-  Clock, 
-  User, 
-  Phone, 
-  MapPin, 
-  Coffee, 
-  ChevronLeft,
+import { Suspense, useMemo, useState } from 'react';
+import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  Armchair,
+  CheckCircle2,
+  Clock,
+  Minus,
+  Plus,
+  Receipt,
+  ShoppingBag,
   Sparkles,
-  ShieldCheck,
-  ArrowRight
-} from "lucide-react";
-import { useCart } from "@/hooks/UseCart";
-import { MOCK_ZONES } from "@/lib/mock-data";
+  Timer,
+  Trash2,
+  Users,
+  Volume2,
+  Zap,
+} from 'lucide-react';
+import { useCart } from '@/hooks/UseCart';
+import { CAFE_INFO, MOCK_MENU_ITEMS, MOCK_ZONES } from '@/lib/mock-data';
+
+const OrderHero3D = dynamic(
+  () => import('@/components/order/OrderHero3D').then((mod) => mod.OrderHero3D),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-72 w-full animate-pulse rounded-3xl border border-stone-800 bg-stone-900/80 sm:h-80" />
+    ),
+  }
+);
+
+const PICKUP_SLOTS = [
+  'ASAP (~10 mins)',
+  'In 15 mins',
+  'In 25 mins',
+  'In 40 mins',
+];
 
 function PremiumCheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialZone = searchParams.get("zone") || "";
+  const initialZone = searchParams.get('zone');
 
-  const { items, updateQuantity, removeItem, clearCart, getTotalPrice } = useCart();
+  const items = useCart((state) => state.items);
+  const addItem = useCart((state) => state.addItem);
+  const updateQty = useCart((state) => state.updateQty);
+  const clearCart = useCart((state) => state.clearCart);
 
-  const [selectedZone, setSelectedZone] = useState<string>(initialZone);
-  const [seatsRequested, setSeatsRequested] = useState<number>(1);
-  const [orderType, setOrderType] = useState<"dine-in" | "takeaway">("dine-in");
-  const [pickupTime, setPickupTime] = useState<string>("15");
-  const [customerName, setCustomerName] = useState<string>("");
-  const [customerPhone, setCustomerPhone] = useState<string>("");
-  const [specialNotes, setSpecialNotes] = useState<string>("");
-  const [paymentMethod, setPaymentMethod] = useState<"cod" | "counter">("cod");
+  const availableZones = useMemo(
+    () =>
+      MOCK_ZONES.map((zone) => {
+        const freeSeats = Math.max(
+          0,
+          zone.totalSeats - zone.occupiedSeats - zone.heldSeats
+        );
+        return { ...zone, freeSeats };
+      }),
+    []
+  );
 
-  useEffect(() => {
+  const defaultZone = useMemo(() => {
     if (initialZone) {
-      setSelectedZone(initialZone);
-    } else if (MOCK_ZONES.length > 0) {
-      const available = MOCK_ZONES.find((z) => z.total_seats - z.occupied_seats > 0);
-      if (available) setSelectedZone(available.id);
+      const matched = availableZones.find(
+        (z) =>
+          z.id.toLowerCase() === initialZone.toLowerCase() ||
+          z.name.toLowerCase().includes(initialZone.toLowerCase())
+      );
+      if (matched && matched.freeSeats > 0) return matched;
     }
-  }, [initialZone]);
+    return availableZones.find((z) => z.freeSeats > 0) ?? availableZones[0];
+  }, [availableZones, initialZone]);
 
-  const subtotal = getTotalPrice();
-  const tax = subtotal * 0.05; 
+  const [selectedZoneId, setSelectedZoneId] = useState<string>(
+    defaultZone?.id ?? ''
+  );
+  const [holdSeatsCount, setHoldSeatsCount] = useState<number>(1);
+  const [pickupTime, setPickupTime] = useState<string>(PICKUP_SLOTS[0]);
+  const [customerName, setCustomerName] = useState<string>('');
+  const [phone, setPhone] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'COUNTER'>('COD');
+  const [errorMsg, setErrorMsg] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  const validItems = useMemo(
+    () =>
+      (Array.isArray(items) ? items : []).filter(
+        (entry) =>
+          entry &&
+          entry.item &&
+          typeof entry.item.price === 'number' &&
+          typeof entry.qty === 'number' &&
+          entry.qty > 0
+      ),
+    [items]
+  );
+
+  const subtotal = validItems.reduce(
+    (sum, entry) => sum + entry.item.price * entry.qty,
+    0
+  );
+  const tax = Math.round(subtotal * 0.05);
   const grandTotal = subtotal + tax;
+  const totalCount = validItems.reduce((sum, entry) => sum + entry.qty, 0);
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const selectedZone =
+    availableZones.find((z) => z.id === selectedZoneId) ?? defaultZone;
+
+  const maxAllowedSeats = Math.min(4, Math.max(1, selectedZone?.freeSeats ?? 1));
+
+  const quickPicks = useMemo(
+    () => MOCK_MENU_ITEMS.filter((item) => item.isAvailable).slice(0, 6),
+    []
+  );
+
+  function handleZoneSelect(zoneId: string) {
+    setSelectedZoneId(zoneId);
+    const target = availableZones.find((z) => z.id === zoneId);
+    const cap = Math.min(4, Math.max(1, target?.freeSeats ?? 1));
+    setHoldSeatsCount((prev) => Math.min(prev, cap));
+  }
+
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setErrorMsg('');
 
-    if (items.length === 0) {
-      alert("Aapki cart khali hai! Pehle menu se items add karein.");
-      router.push("/menu");
+    if (validItems.length === 0) {
+      setErrorMsg('Please add at least one item before placing an order.');
+      return;
+    }
+    if (!customerName.trim()) {
+      setErrorMsg('Please enter your name for pickup & seat hold.');
+      return;
+    }
+    if (phone.trim().length < 7) {
+      setErrorMsg('Please enter a valid phone number.');
+      return;
+    }
+    if (!selectedZone || selectedZone.freeSeats <= 0) {
+      setErrorMsg('Selected zone currently has no free seats.');
       return;
     }
 
-    if (orderType === "dine-in" && !selectedZone) {
-      alert("Barae meharbani cafe ka zone select karein.");
-      return;
-    }
+    setIsSubmitting(true);
 
-    const mockOrderId = "ORD-" + Math.floor(100000 + Math.random() * 900000);
+    const previewId = `preview-${Date.now().toString().slice(-5)}`;
+    const params = new URLSearchParams({
+      zone: selectedZone.name,
+      seats: String(holdSeatsCount),
+      pickup: pickupTime,
+      subtotal: String(subtotal),
+      tax: String(tax),
+      total: String(grandTotal),
+      payment: paymentMethod,
+      name: customerName.trim(),
+    });
+
     clearCart();
-    router.push(`/order/${mockOrderId}`);
-  };
+    router.push(`/order/${previewId}?${params.toString()}`);
+  }
+
+  const hasItems = validItems.length > 0;
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-neutral-100 py-12 px-4 sm:px-6 lg:px-8 font-sans selection:bg-amber-500 selection:text-black">
-      <div className="max-w-5xl mx-auto space-y-10">
-        
-        {/* Top Minimalist Header */}
-        <div className="flex items-center justify-between border-b border-neutral-800/60 pb-6">
-          <Link 
-            href="/menu" 
-            className="inline-flex items-center gap-2 text-xs font-medium text-neutral-400 hover:text-white transition-colors"
-          >
-            <div className="p-2 rounded-lg bg-neutral-900 border border-neutral-800">
-              <ChevronLeft className="w-4 h-4 text-amber-400" />
-            </div>
-            <span>Return to Menu</span>
-          </Link>
+    <div className="relative mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      {/* Header */}
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-800/80 pb-5">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
+            {CAFE_INFO.name}
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-stone-100 sm:text-3xl">
+            Order &amp; Hold Seat
+          </h1>
+          <p className="mt-1 text-xs text-stone-400 sm:text-sm">
+            Pick your items, lock in a 20-minute zone hold, and schedule pickup.
+          </p>
+        </div>
 
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-neutral-900 border border-neutral-800 text-xs text-amber-400 font-semibold">
-            <Sparkles className="w-3.5 h-3.5" /> Secure Cafe Checkout
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/menu"
+            className="rounded-xl border border-stone-800 bg-stone-900 px-4 py-2.5 text-xs font-semibold text-stone-300 transition hover:border-stone-700 hover:text-white"
+          >
+            ← Menu
+          </Link>
+          <Link
+            href="/"
+            className="rounded-xl border border-stone-800 bg-stone-900 px-4 py-2.5 text-xs font-semibold text-stone-300 transition hover:border-stone-700 hover:text-white"
+          >
+            Home
+          </Link>
+        </div>
+      </header>
+
+      {/* Step Ribbon */}
+      <div className="grid grid-cols-3 gap-2 rounded-2xl border border-stone-800/80 bg-stone-900/60 p-2 text-xs backdrop-blur-md">
+        <div
+          className={`flex items-center justify-center rounded-xl py-2.5 font-bold transition ${
+            hasItems
+              ? 'bg-amber-500/15 text-amber-300'
+              : 'bg-amber-500 text-stone-950 shadow-md shadow-amber-500/20'
+          }`}
+        >
+          <span>1. Cart &amp; Items</span>
+        </div>
+        <div
+          className={`flex items-center justify-center rounded-xl py-2.5 font-bold transition ${
+            hasItems
+              ? 'bg-amber-500 text-stone-950 shadow-md shadow-amber-500/20'
+              : 'text-stone-500'
+          }`}
+        >
+          <span>2. Hold 3D Seat</span>
+        </div>
+        <div className="flex items-center justify-center rounded-xl py-2.5 font-semibold text-stone-400">
+          <span>3. Pickup &amp; Confirm</span>
+        </div>
+      </div>
+
+      {/* 3D Lounge Stage */}
+      <OrderHero3D
+        zones={availableZones}
+        selectedZoneId={selectedZone?.id ?? ''}
+        onSelectZone={handleZoneSelect}
+        heldSeats={holdSeatsCount}
+        hasItems={hasItems}
+        totalAmount={grandTotal}
+      />
+
+      {!hasItems ? (
+        <div className="space-y-8">
+          <div className="rounded-3xl border border-stone-800 bg-stone-900/75 p-8 text-center shadow-2xl shadow-black/40 backdrop-blur-md sm:p-10">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
+              <ShoppingBag className="h-7 w-7" />
+            </div>
+
+            <h2 className="mt-4 text-xl font-bold text-stone-100 sm:text-2xl">
+              Your cart is empty
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-stone-400">
+              Add a drink or pastry below — or browse the full menu — to start your order and hold a seat for 20 minutes.
+            </p>
+
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/menu"
+                className="rounded-xl bg-amber-500 px-6 py-3 text-xs font-bold text-stone-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 sm:text-sm"
+              >
+                Browse Full Menu →
+              </Link>
+              <Link
+                href="/visit"
+                className="rounded-xl border border-stone-800 bg-stone-950/70 px-5 py-3 text-xs font-semibold text-stone-300 transition hover:border-stone-700 hover:text-white sm:text-sm"
+              >
+                Visit Info
+              </Link>
+            </div>
+          </div>
+
+          {/* Quick Add */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
+                <Sparkles className="h-4 w-4" />
+                <span>Quick Add Favorites</span>
+              </div>
+              <span className="text-xs text-stone-500">Tap + Add to begin</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              {quickPicks.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-stone-800/90 bg-stone-900/65 p-4 backdrop-blur-sm transition hover:border-amber-500/40"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-stone-100">
+                      {item.name}
+                    </p>
+                    <p className="mt-0.5 text-xs font-semibold text-amber-400">
+                      Rs. {item.price.toLocaleString()}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => addItem(item)}
+                    className="shrink-0 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-stone-950 transition hover:bg-amber-400"
+                  >
+                    + Add
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-
-        {/* Title Section */}
-        <div className="space-y-1">
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">Finalize Your Order</h1>
-          <p className="text-neutral-400 text-sm">Review items, reserve seating, and schedule your pickup.</p>
-        </div>
-
-        {/* Main Grid Layout */}
-        <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
-          {/* Left Column: Form Sections */}
-          <div className="lg:col-span-7 space-y-6">
-            
-            {/* 1. Order Experience */}
-            <div className="bg-neutral-900/50 border border-neutral-800/80 rounded-2xl p-6 backdrop-blur-sm space-y-4">
-              <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">1. Experience Type</h2>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setOrderType("dine-in")}
-                  className={`p-4 rounded-xl border text-left transition-all ${
-                    orderType === "dine-in"
-                      ? "border-amber-500 bg-amber-500/10 text-white shadow-lg shadow-amber-500/5"
-                      : "border-neutral-800 bg-neutral-950/40 text-neutral-400 hover:border-neutral-700"
-                  }`}
-                >
-                  <p className="font-bold text-sm">Dine-In</p>
-                  <p className="text-[11px] text-neutral-500 mt-0.5">20-Min Seat Hold</p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setOrderType("takeaway")}
-                  className={`p-4 rounded-xl border text-left transition-all ${
-                    orderType === "takeaway"
-                      ? "border-amber-500 bg-amber-500/10 text-white shadow-lg shadow-amber-500/5"
-                      : "border-neutral-800 bg-neutral-950/40 text-neutral-400 hover:border-neutral-700"
-                  }`}
-                >
-                  <p className="font-bold text-sm">Takeaway</p>
-                  <p className="text-[11px] text-neutral-500 mt-0.5">Quick Counter Pickup</p>
-                </button>
-              </div>
-            </div>
-
-            {/* 2. Zone Selection (If Dine-In) */}
-            {orderType === "dine-in" && (
-              <div className="bg-neutral-900/50 border border-neutral-800/80 rounded-2xl p-6 backdrop-blur-sm space-y-4 animate-fadeIn">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400 flex items-center justify-between">
-                  <span>2. Select Cafe Zone</span>
-                  <span className="text-[10px] text-amber-400 font-normal">Live Availability</span>
+      ) : (
+        <form
+          onSubmit={handleSubmit}
+          className="grid grid-cols-1 gap-6 lg:grid-cols-12"
+        >
+          {/* Left Column */}
+          <div className="space-y-6 lg:col-span-7">
+            <section className="rounded-3xl border border-stone-800 bg-stone-900/75 p-5 shadow-xl shadow-black/30 backdrop-blur-md sm:p-6">
+              <div className="flex items-center justify-between border-b border-stone-800 pb-4">
+                <h2 className="text-base font-bold text-stone-100 sm:text-lg">
+                  Order Items ({totalCount})
                 </h2>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {MOCK_ZONES.map((zone) => {
-                    const freeSeats = Math.max(0, zone.total_seats - zone.occupied_seats);
-                    const isSelected = selectedZone === zone.id;
-
-                    return (
-                      <button
-                        type="button"
-                        key={zone.id}
-                        onClick={() => setSelectedZone(zone.id)}
-                        disabled={freeSeats === 0}
-                        className={`p-3.5 rounded-xl border text-left transition-all ${
-                          isSelected
-                            ? "border-amber-500 bg-neutral-950 text-white ring-1 ring-amber-500"
-                            : freeSeats > 0
-                            ? "border-neutral-800 bg-neutral-950/40 text-neutral-300 hover:border-neutral-700"
-                            : "border-neutral-800/30 bg-neutral-950/20 opacity-40 cursor-not-allowed"
-                        }`}
-                      >
-                        <div className="flex justify-between items-center mb-1">
-                          <span className="font-bold text-sm">{zone.name}</span>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${freeSeats > 0 ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"}`}>
-                            {freeSeats > 0 ? `${freeSeats} Free` : "Full"}
-                          </span>
-                        </div>
-                        <p className="text-xs text-neutral-500 capitalize">Noise: {zone.noise_level}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 3. Cart Items */}
-            <div className="bg-neutral-900/50 border border-neutral-800/80 rounded-2xl p-6 backdrop-blur-sm space-y-4">
-              <div className="flex items-center justify-between border-b border-neutral-800/80 pb-3">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400 flex items-center gap-2">
-                  <ShoppingBag className="w-4 h-4 text-amber-500" /> Cart Items ({items.length})
-                </h2>
-                {items.length > 0 && (
-                  <button type="button" onClick={clearCart} className="text-xs text-neutral-500 hover:text-red-400 transition-colors">
-                    Clear
-                  </button>
-                )}
+                <Link
+                  href="/menu"
+                  className="text-xs font-semibold text-amber-400 hover:underline"
+                >
+                  + Add more items
+                </Link>
               </div>
 
-              {items.length === 0 ? (
-                <div className="py-8 text-center space-y-2">
-                  <Coffee className="w-10 h-10 mx-auto text-neutral-600" />
-                  <p className="text-sm text-neutral-400">Your cart is empty.</p>
-                  <Link href="/menu" className="inline-block text-xs text-amber-400 hover:underline">
-                    Browse Menu →
-                  </Link>
-                </div>
-              ) : (
-                <div className="divide-y divide-neutral-800/60">
-                  {items.map((item) => (
-                    <div key={item.id} className="py-3 flex items-center justify-between gap-4">
-                      <div>
-                        <p className="font-semibold text-sm text-white">{item.name}</p>
-                        <p className="text-xs text-neutral-500">Rs. {item.price}</p>
-                      </div>
+              <div className="mt-4 divide-y divide-stone-800/80">
+                {validItems.map(({ item, qty }) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-stone-100">
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-stone-400">
+                        Rs. {item.price.toLocaleString()} each
+                      </p>
+                    </div>
 
-                      <div className="flex items-center gap-3">
-                        <div className="flex items-center border border-neutral-800 rounded-lg bg-neutral-950">
-                          <button type="button" onClick={() => updateQuantity(item.id, item.quantity - 1)} className="p-1.5 text-neutral-400 hover:text-white">
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="px-2.5 text-xs font-bold text-amber-400">{item.quantity}</span>
-                          <button type="button" onClick={() => updateQuantity(item.id, item.quantity + 1)} className="p-1.5 text-neutral-400 hover:text-white">
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
-                        <span className="text-sm font-bold w-16 text-right">Rs. {item.price * item.quantity}</span>
-                        <button type="button" onClick={() => removeItem(item.id)} className="text-neutral-600 hover:text-red-400 p-1">
-                          <Trash2 className="w-4 h-4" />
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 rounded-xl border border-stone-700/80 bg-stone-950 px-2 py-1">
+                        <button
+                          type="button"
+                          aria-label={`Decrease ${item.name}`}
+                          onClick={() => updateQty(item.id, qty - 1)}
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-stone-800 text-stone-200 hover:bg-stone-700"
+                        >
+                          {qty === 1 ? (
+                            <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                          ) : (
+                            <Minus className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <span className="min-w-5 text-center text-xs font-bold text-amber-300">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Increase ${item.name}`}
+                          onClick={() => updateQty(item.id, qty + 1)}
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-500 text-stone-950 hover:bg-amber-400"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
                         </button>
                       </div>
+
+                      <p className="w-20 text-right text-sm font-bold text-stone-100">
+                        Rs. {(item.price * qty).toLocaleString()}
+                      </p>
                     </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Zone & Seats */}
+            <section className="rounded-3xl border border-stone-800 bg-stone-900/75 p-5 shadow-xl shadow-black/30 backdrop-blur-md sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-4">
+                <div className="flex items-center gap-2">
+                  <Armchair className="h-5 w-5 text-amber-400" />
+                  <h2 className="text-base font-bold text-stone-100 sm:text-lg">
+                    Hold Cafe Zone
+                  </h2>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-0.5 text-[11px] font-semibold text-amber-300">
+                  <Timer className="h-3 w-3" />
+                  20-min hold • Max 4 seats
+                </span>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {availableZones.map((zone) => {
+                  const isSelected = zone.id === selectedZoneId;
+                  const isFull = zone.freeSeats <= 0;
+
+                  return (
+                    <button
+                      key={zone.id}
+                      type="button"
+                      disabled={isFull}
+                      onClick={() => handleZoneSelect(zone.id)}
+                      className={`rounded-2xl border p-4 text-left transition ${
+                        isFull
+                          ? 'cursor-not-allowed border-stone-800/60 bg-stone-950/40 opacity-50'
+                          : isSelected
+                            ? 'border-amber-500 bg-amber-500/12 shadow-lg shadow-amber-500/10'
+                            : 'border-stone-800 bg-stone-950/75 hover:border-stone-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-stone-100">
+                          {zone.name}
+                        </p>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            isFull
+                              ? 'bg-stone-800 text-stone-400'
+                              : 'bg-emerald-500/15 text-emerald-300'
+                          }`}
+                        >
+                          {isFull ? 'Full' : `${zone.freeSeats} free`}
+                        </span>
+                      </div>
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-stone-400">
+                        <span className="inline-flex items-center gap-1">
+                          <Volume2 className="h-3.5 w-3.5 text-amber-400/80" />
+                          {zone.noiseLevel}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5 text-amber-400/80" />
+                          ~{zone.waitMinutes}m
+                        </span>
+                        {zone.hasPower && (
+                          <span className="inline-flex items-center gap-1 text-amber-300/90">
+                            <Zap className="h-3 w-3" />
+                            Power
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-800 bg-stone-950/75 px-4 py-3.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-stone-200 sm:text-sm">
+                  <Users className="h-4 w-4 text-amber-400" />
+                  <span>Seats to hold in {selectedZone?.name}</span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setHoldSeatsCount((c) => Math.max(1, c - 1))}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-800 text-sm font-bold text-stone-100 hover:bg-stone-700"
+                  >
+                    -
+                  </button>
+                  <span className="min-w-4 text-center text-sm font-bold text-amber-300">
+                    {holdSeatsCount}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHoldSeatsCount((c) => Math.min(maxAllowedSeats, c + 1))
+                    }
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-sm font-bold text-stone-950 hover:bg-amber-400"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* Right Column */}
+          <div className="space-y-6 lg:col-span-5">
+            <section className="rounded-3xl border border-stone-800 bg-stone-900/80 p-5 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-6">
+              <div className="flex items-center justify-between border-b border-stone-800 pb-4">
+                <div className="flex items-center gap-2">
+                  <Receipt className="h-4 w-4 text-amber-400" />
+                  <h2 className="text-base font-bold text-stone-100 sm:text-lg">
+                    Pickup &amp; Checkout
+                  </h2>
+                </div>
+                <span className="rounded-md bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                  20:00 Hold
+                </span>
+              </div>
+
+              <div className="mt-4">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-stone-400">
+                  Pickup Window
+                </label>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {PICKUP_SLOTS.map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => setPickupTime(slot)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        pickupTime === slot
+                          ? 'border-amber-500 bg-amber-500/15 text-amber-300'
+                          : 'border-stone-800 bg-stone-950/70 text-stone-300 hover:border-stone-700'
+                      }`}
+                    >
+                      {slot}
+                    </button>
                   ))}
-                </div>
-              )}
-            </div>
-
-            {/* 4. Customer Details */}
-            <div className="bg-neutral-900/50 border border-neutral-800/80 rounded-2xl p-6 backdrop-blur-sm space-y-4">
-              <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400">Customer Details</h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs text-neutral-400 mb-1">Name *</label>
-                  <div className="relative">
-                    <User className="w-4 h-4 absolute left-3.5 top-3 text-neutral-600" />
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ali Ahmed"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-neutral-400 mb-1">Phone *</label>
-                  <div className="relative">
-                    <Phone className="w-4 h-4 absolute left-3.5 top-3 text-neutral-600" />
-                    <input
-                      type="tel"
-                      required
-                      placeholder="0300-1234567"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="mt-4 space-y-3">
                 <div>
-                  <label className="block text-xs text-neutral-400 mb-1">Pickup Time</label>
-                  <select
-                    value={pickupTime}
-                    onChange={(e) => setPickupTime(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                  <label
+                    htmlFor="customer-name"
+                    className="block text-xs font-semibold text-stone-300"
                   >
-                    <option value="10">10 Minutes</option>
-                    <option value="15">15 Minutes</option>
-                    <option value="20">20 Minutes</option>
-                  </select>
+                    Your Name
+                  </label>
+                  <input
+                    id="customer-name"
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="e.g. Zara Batool"
+                    className="mt-1.5 w-full rounded-xl border border-stone-800 bg-stone-950 px-3.5 py-2.5 text-sm text-stone-100 placeholder:text-stone-600 focus:border-amber-500/60 focus:outline-none"
+                  />
                 </div>
 
                 <div>
-                  <label className="block text-xs text-neutral-400 mb-1">Barista Note</label>
+                  <label
+                    htmlFor="customer-phone"
+                    className="block text-xs font-semibold text-stone-300"
+                  >
+                    Phone Number
+                  </label>
                   <input
-                    type="text"
-                    placeholder="Less sugar..."
-                    value={specialNotes}
-                    onChange={(e) => setSpecialNotes(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                    id="customer-phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="03XX XXXXXXX"
+                    className="mt-1.5 w-full rounded-xl border border-stone-800 bg-stone-950 px-3.5 py-2.5 text-sm text-stone-100 placeholder:text-stone-600 focus:border-amber-500/60 focus:outline-none"
                   />
                 </div>
               </div>
-            </div>
 
-          </div>
-
-          {/* Right Column: Sticky Summary Box */}
-          <div className="lg:col-span-5">
-            <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6 sticky top-6 space-y-6 shadow-2xl">
-              
-              <div className="flex items-center justify-between border-b border-neutral-800 pb-4">
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">Payment Summary</h3>
-                <ShieldCheck className="w-5 h-5 text-emerald-500" />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-neutral-400 uppercase tracking-widest mb-2.5">Payment Method</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("cod")}
-                    className={`py-3 px-3 rounded-xl border text-xs font-bold transition-all ${
-                      paymentMethod === "cod" ? "border-amber-500 bg-amber-500/10 text-amber-400" : "border-neutral-800 bg-neutral-950 text-neutral-400"
-                    }`}
-                  >
-                    COD
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("counter")}
-                    className={`py-3 px-3 rounded-xl border text-xs font-bold transition-all ${
-                      paymentMethod === "counter" ? "border-amber-500 bg-amber-500/10 text-amber-400" : "border-neutral-800 bg-neutral-950 text-neutral-400"
-                    }`}
-                  >
-                    At Counter
-                  </button>
+              <div className="mt-4">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-stone-400">
+                  Payment Method
+                </span>
+                <div className="mt-2 grid grid-cols-2 gap-2.5">
+                  {(['COD', 'COUNTER'] as const).map((method) => (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => setPaymentMethod(method)}
+                      className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                        paymentMethod === method
+                          ? 'border-amber-500 bg-amber-500 text-stone-950'
+                          : 'border-stone-800 bg-stone-950/70 text-stone-300 hover:border-stone-700'
+                      }`}
+                    >
+                      {method === 'COD' ? 'Cash on Delivery' : 'Pay at Counter'}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div className="space-y-3 border-t border-neutral-800 pt-4 text-xs">
-                <div className="flex justify-between text-neutral-400">
+              <div className="mt-6 space-y-2 border-t border-stone-800 pt-4 text-sm">
+                <div className="flex justify-between text-stone-400">
                   <span>Subtotal</span>
-                  <span className="font-semibold text-white">Rs. {subtotal}</span>
+                  <span>Rs. {subtotal.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between text-neutral-400">
+                <div className="flex justify-between text-stone-400">
                   <span>Tax (5%)</span>
-                  <span className="font-semibold text-white">Rs. {tax.toFixed(0)}</span>
+                  <span>Rs. {tax.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between text-base font-extrabold text-white border-t border-neutral-800 pt-3">
+                <div className="flex justify-between text-stone-400">
+                  <span>
+                    Seat Hold ({holdSeatsCount} in {selectedZone?.name})
+                  </span>
+                  <span className="font-semibold text-emerald-400">
+                    Free • 20m
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-stone-800/80 pt-2 text-base font-bold text-stone-100">
                   <span>Total</span>
-                  <span className="text-amber-400 text-lg">Rs. {grandTotal.toFixed(0)}</span>
+                  <span className="text-amber-400">
+                    Rs. {grandTotal.toLocaleString()}
+                  </span>
                 </div>
               </div>
+
+              {errorMsg && (
+                <p className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-300">
+                  {errorMsg}
+                </p>
+              )}
 
               <button
                 type="submit"
-                disabled={items.length === 0}
-                className="w-full py-4 bg-amber-500 hover:bg-amber-400 disabled:bg-neutral-800 disabled:text-neutral-600 text-neutral-950 font-black rounded-xl transition-all shadow-lg shadow-amber-500/10 text-sm tracking-wide uppercase flex items-center justify-center gap-2 cursor-pointer"
+                disabled={isSubmitting}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 px-5 py-3.5 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:opacity-60"
               >
-                <span>Place Order & Hold Seat</span>
-                <ArrowRight className="w-4 h-4" />
+                <CheckCircle2 className="h-4 w-4" />
+                <span>
+                  {isSubmitting
+                    ? 'Confirming Order...'
+                    : 'Place Order & Hold Seat'}
+                </span>
               </button>
-
-              <p className="text-[11px] text-neutral-500 text-center">
-                ⚡ Seat will be automatically held for 20 minutes.
-              </p>
-
-            </div>
+            </section>
           </div>
-
         </form>
-
-      </div>
+      )}
     </div>
   );
 }
 
 export default function OrderPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-black text-white p-10 flex items-center justify-center">Loading...</div>}>
-      <PremiumCheckoutContent />
-    </Suspense>
+    <main className="relative min-h-screen overflow-x-hidden bg-stone-950 text-stone-100">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-96 bg-gradient-to-b from-amber-950/25 via-stone-950/0 to-transparent" />
+      <Suspense
+        fallback={
+          <div className="mx-auto max-w-6xl px-4 py-8 text-sm text-stone-400">
+            Loading checkout...
+          </div>
+        }
+      >
+        <PremiumCheckoutContent />
+      </Suspense>
+    </main>
   );
 }

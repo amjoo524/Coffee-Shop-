@@ -1,338 +1,253 @@
-import Image from 'next/image';
+import { Suspense } from 'react';
 import Link from 'next/link';
+import { connection } from 'next/server';
 import {
-  ArrowRight,
+  Armchair,
   Clock,
   Coffee,
   MapPin,
   Phone,
-  ShieldCheck,
   Sparkles,
-  Users,
-  Volume2,
   Wifi,
-  Zap,
 } from 'lucide-react';
-import { Navbar } from '@/components/landing/Navbar';
-import { Footer } from '@/components/landing/Footer';
-import { VisitActions } from '@/components/visit/VisitActions';
 import { CAFE_INFO, MOCK_ZONES } from '@/lib/mock-data';
 
-const WEEKLY_HOURS = [
-  { day: 'Monday', hours: '8:00 AM – 10:30 PM' },
-  { day: 'Tuesday', hours: '8:00 AM – 10:30 PM' },
-  { day: 'Wednesday', hours: '8:00 AM – 10:30 PM' },
-  { day: 'Thursday', hours: '8:00 AM – 10:30 PM' },
-  { day: 'Friday', hours: '8:00 AM – 11:00 PM' },
-  { day: 'Saturday', hours: '8:00 AM – 11:00 PM' },
-  { day: 'Sunday', hours: '8:30 AM – 10:30 PM' },
-];
+const fallbackHours =
+  'todayHours' in CAFE_INFO && CAFE_INFO.todayHours
+    ? String(CAFE_INFO.todayHours)
+    : CAFE_INFO.hours;
 
-export default function VisitPage() {
-  const todayLabel = new Intl.DateTimeFormat('en-US', {
+async function LiveTodayBanner() {
+  await connection();
+
+  const todayName = new Intl.DateTimeFormat('en-US', {
     weekday: 'long',
     timeZone: 'Asia/Karachi',
   }).format(new Date());
 
-  const todayHours =
-    'todayHours' in CAFE_INFO && CAFE_INFO.todayHours
-      ? String(CAFE_INFO.todayHours)
-      : CAFE_INFO.hours;
+  return (
+    <p className="mt-1 text-xs text-stone-400 sm:text-sm">
+      {todayName} • {fallbackHours}
+    </p>
+  );
+}
+
+async function LiveTodayHoursCard() {
+  await connection();
+
+  const todayName = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    timeZone: 'Asia/Karachi',
+  }).format(new Date());
 
   return (
-    <div className="kc-landing min-h-screen flex flex-col">
-      <Navbar />
+    <div className="rounded-3xl border border-stone-800 bg-stone-900/75 p-5 backdrop-blur-md">
+      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
+        <Clock className="h-4 w-4" />
+        <span>Hours ({todayName})</span>
+      </div>
+      <p className="mt-3 text-base font-bold text-stone-100">
+        {fallbackHours}
+      </p>
+      <p className="mt-1 text-xs text-stone-400">
+        Fresh morning bake &amp; afternoon pour-over bar open daily.
+      </p>
+    </div>
+  );
+}
 
-      <main className="flex-1">
-        {/* 1. Editorial Hero Section */}
-        <section className="kc-hero relative overflow-hidden border-b border-white/10 py-14 sm:py-20">
-          <div
-            aria-hidden="true"
-            className="kc-hero-glow pointer-events-none absolute inset-0"
-          />
+export default function VisitPage() {
+  const zonesWithFreeSeats = MOCK_ZONES.map((zone) => ({
+    ...zone,
+    freeSeats: Math.max(
+      0,
+      zone.totalSeats - zone.occupiedSeats - zone.heldSeats
+    ),
+  }));
 
-          <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 px-5 lg:grid-cols-12">
-            <div className="space-y-5 lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#f2a43a]/35 bg-[#f2a43a]/15 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-[#f2a43a]">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Plan Your Stop in Skardu</span>
-              </div>
+  const totalFreeSeats = zonesWithFreeSeats.reduce(
+    (sum, z) => sum + z.freeSeats,
+    0
+  );
 
-              <h1 className="kc-display text-4xl font-bold leading-[1.06] tracking-tight text-[#f7f2e7] sm:text-5xl">
-                Come for the roast,
-                <span className="mt-1.5 block text-[#f2a43a]">
-                  stay where the air feels calm.
-                </span>
-              </h1>
+  return (
+    <main className="relative min-h-screen overflow-x-hidden bg-stone-950 text-stone-100">
+      {/* Ambient Top Glow */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-96 bg-gradient-to-b from-amber-950/25 via-stone-950/0 to-transparent" />
 
-              <p className="max-w-xl text-sm leading-relaxed text-[#f7f2e7]/80 sm:text-base">
-                {CAFE_INFO.tagline} Check seating moods, pick your corner, and hold a
-                seat with your pickup order before you step through the door.
-              </p>
-
-              <VisitActions
-                cafeName={CAFE_INFO.name}
-                address={CAFE_INFO.address}
-                phone={CAFE_INFO.phone}
-              />
-
-              {/* Quick Vibe Chips */}
-              <div className="flex flex-wrap gap-2 pt-2 text-xs text-[#f7f2e7]/85">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1.5">
-                  <Wifi className="h-3.5 w-3.5 text-[#f2a43a]" aria-hidden="true" />
-                  <span>Guest Wi-Fi</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1.5">
-                  <Zap className="h-3.5 w-3.5 text-[#f2a43a]" aria-hidden="true" />
-                  <span>Power in Work &amp; Window</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1.5">
-                  <Clock className="h-3.5 w-3.5 text-[#f2a43a]" aria-hidden="true" />
-                  <span>Today: {todayHours}</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Framed Cafe Visual Card */}
-            <div className="lg:col-span-5">
-              <div className="overflow-hidden rounded-[28px] border border-[#f7f2e7]/15 bg-[#08201a]/80 shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
-                <div className="relative h-72 w-full sm:h-80">
-                  <Image
-                    src="/images/visit-cafe.jpg"
-                    alt={`${CAFE_INFO.name} interior and seating atmosphere`}
-                    fill
-                    sizes="(max-width: 1024px) 100vw, 480px"
-                    className="object-cover"
-                    priority
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#08201a] via-[#08201a]/25 to-transparent" />
-                  <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-widest text-[#f2a43a]">
-                        Cafe Location
-                      </p>
-                      <p className="mt-0.5 text-sm font-bold text-[#f7f2e7]">
-                        {CAFE_INFO.address}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between border-t border-white/10 px-5 py-3.5 text-xs text-[#f7f2e7]/80">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Coffee className="h-3.5 w-3.5 text-[#f2a43a]" aria-hidden="true" />
-                    <span>20-min seat hold with order</span>
-                  </span>
-                  <Link
-                    href="/order"
-                    className="font-semibold text-[#f2a43a] hover:underline"
-                  >
-                    Hold a seat →
-                  </Link>
-                </div>
-              </div>
-            </div>
+      <div className="relative mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
+        {/* Header */}
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-800/80 pb-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
+              {CAFE_INFO.name}
+            </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-stone-100 sm:text-3xl">
+              Visit the Roastery
+            </h1>
+            <Suspense
+              fallback={
+                <p className="mt-1 text-xs text-stone-400 sm:text-sm">
+                  {fallbackHours}
+                </p>
+              }
+            >
+              <LiveTodayBanner />
+            </Suspense>
           </div>
-        </section>
 
-        {/* 2. Seating Zones Showcase */}
-        <section className="mx-auto max-w-6xl px-5 py-14 sm:py-16">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#f2a43a]">
-                Seating &amp; Mood
-              </p>
-              <h2 className="kc-display mt-1.5 text-2xl font-bold text-[#f7f2e7] sm:text-3xl">
-                Pick your zone before you arrive
-              </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/menu"
+              className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/20"
+            >
+              Browse Menu
+            </Link>
+            <Link
+              href="/orders"
+              className="rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-stone-950 shadow-md shadow-amber-500/20 transition hover:bg-amber-400"
+            >
+              Order &amp; Hold Seat →
+            </Link>
+            <Link
+              href="/"
+              className="rounded-xl border border-stone-800 bg-stone-900 px-4 py-2.5 text-xs font-semibold text-stone-300 transition hover:border-stone-700 hover:text-white"
+            >
+              ← Home
+            </Link>
+          </div>
+        </header>
+
+        {/* Top Info Cards */}
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="rounded-3xl border border-stone-800 bg-stone-900/75 p-5 backdrop-blur-md">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
+              <MapPin className="h-4 w-4" />
+              <span>Location</span>
             </div>
-            <p className="max-w-md text-xs leading-relaxed text-[#f7f2e7]/75 sm:text-sm">
-              Every corner has its own pace—whether you need quiet focus, mountain views,
-              or a quick pickup stop.
+            <p className="mt-3 text-base font-bold text-stone-100">
+              {CAFE_INFO.address}
+            </p>
+            <p className="mt-1 text-xs text-stone-400">
+              Easy walk-in access &amp; 20-minute timed seat holds on orders.
             </p>
           </div>
 
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {MOCK_ZONES.map((zone) => {
-              const freeSeats = Math.max(
-                0,
-                zone.totalSeats - zone.occupiedSeats - zone.heldSeats
-              );
+          <Suspense
+            fallback={
+              <div className="rounded-3xl border border-stone-800 bg-stone-900/75 p-5 backdrop-blur-md">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
+                  <Clock className="h-4 w-4" />
+                  <span>Hours (Today)</span>
+                </div>
+                <p className="mt-3 text-base font-bold text-stone-100">
+                  {fallbackHours}
+                </p>
+                <p className="mt-1 text-xs text-stone-400">
+                  Fresh morning bake &amp; afternoon pour-over bar open daily.
+                </p>
+              </div>
+            }
+          >
+            <LiveTodayHoursCard />
+          </Suspense>
 
-              return (
-                <article
-                  key={zone.id}
-                  className="flex flex-col justify-between rounded-2xl border border-[#f7f2e7]/12 bg-[#08201a]/75 p-5 transition hover:border-[#f2a43a]/50"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="kc-display text-lg font-bold text-[#f7f2e7]">
-                        {zone.name}
-                      </h3>
-                      <span className="rounded-full border border-[#f2a43a]/30 bg-[#f2a43a]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#f2a43a]">
-                        {freeSeats} free
-                      </span>
-                    </div>
-
-                    <div className="mt-4 space-y-2 text-xs text-[#f7f2e7]/80">
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 text-[#f7f2e7]/65">
-                          <Volume2 className="h-3.5 w-3.5 text-[#f2a43a]" aria-hidden="true" />
-                          <span>Noise</span>
-                        </span>
-                        <span className="font-semibold">{zone.noiseLevel}</span>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 text-[#f7f2e7]/65">
-                          <Users className="h-3.5 w-3.5 text-[#f2a43a]" aria-hidden="true" />
-                          <span>Capacity</span>
-                        </span>
-                        <span className="font-semibold">{zone.totalSeats} seats</span>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 text-[#f7f2e7]/65">
-                          <Zap className="h-3.5 w-3.5 text-[#f2a43a]" aria-hidden="true" />
-                          <span>Power</span>
-                        </span>
-                        <span className="font-semibold">
-                          {zone.hasPower ? 'Available' : 'Limited / None'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <Link
-                    href={`/order?zone=${encodeURIComponent(zone.id)}`}
-                    className="mt-6 inline-flex items-center justify-between rounded-xl border border-[#f7f2e7]/15 bg-[#f7f2e7]/[0.04] px-3.5 py-2.5 text-xs font-semibold text-[#f7f2e7] transition hover:border-[#f2a43a] hover:bg-[#f2a43a] hover:text-[#0b2a22]"
-                  >
-                    <span>Hold in {zone.name}</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                </article>
-              );
-            })}
+          <div className="rounded-3xl border border-stone-800 bg-stone-900/75 p-5 backdrop-blur-md">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
+              <Armchair className="h-4 w-4" />
+              <span>Live Seating</span>
+            </div>
+            <p className="mt-3 text-base font-bold text-emerald-300">
+              {totalFreeSeats} Free Seats Right Now
+            </p>
+            <p className="mt-1 text-xs text-stone-400">
+              Hold up to 4 seats per order for 20 minutes before arrival.
+            </p>
           </div>
         </section>
 
-        {/* 3. Hours, Contact & Guest Note */}
-        <section className="border-t border-white/10 bg-[#08201a]/55 py-14 sm:py-16">
-          <div className="mx-auto grid max-w-6xl gap-6 px-5 lg:grid-cols-12">
-            {/* Hours Card */}
-            <div className="rounded-2xl border border-[#f7f2e7]/12 bg-[#0b2a22]/85 p-6 lg:col-span-6">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#f2a43a]">
-                <Clock className="h-4 w-4" aria-hidden="true" />
-                <span>Opening Hours</span>
-              </div>
-              <h2 className="kc-display mt-2 text-2xl font-bold text-[#f7f2e7]">
-                When we brew
+        {/* Zones Overview */}
+        <section className="rounded-3xl border border-stone-800 bg-stone-900/75 p-6 shadow-xl shadow-black/30 backdrop-blur-md">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-amber-400" />
+              <h2 className="text-lg font-bold text-stone-100">
+                Cafe Zones &amp; Atmosphere
               </h2>
-
-              <ul className="mt-5 divide-y divide-white/10 text-sm">
-                {WEEKLY_HOURS.map((row) => {
-                  const isToday = row.day === todayLabel;
-                  return (
-                    <li
-                      key={row.day}
-                      className={`flex items-center justify-between py-2.5 ${
-                        isToday ? 'font-bold text-[#f2a43a]' : 'text-[#f7f2e7]/80'
-                      }`}
-                    >
-                      <span>
-                        {row.day}
-                        {isToday ? ' (Today)' : ''}
-                      </span>
-                      <span>{row.hours}</span>
-                    </li>
-                  );
-                })}
-              </ul>
             </div>
+            <Link
+              href="/orders"
+              className="text-xs font-semibold text-amber-400 hover:underline"
+            >
+              Hold a seat in any zone →
+            </Link>
+          </div>
 
-            {/* Location, Contact & Privacy Card */}
-            <div className="flex flex-col justify-between gap-6 rounded-2xl border border-[#f7f2e7]/12 bg-[#0b2a22]/85 p-6 lg:col-span-6">
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#f2a43a]">
-                  <MapPin className="h-4 w-4" aria-hidden="true" />
-                  <span>Find Us &amp; Call</span>
-                </div>
-                <h2 className="kc-display text-2xl font-bold text-[#f7f2e7]">
-                  Skardu stop details
-                </h2>
-
-                <div className="space-y-3 text-sm text-[#f7f2e7]/85">
-                  <p>
-                    <span className="block text-xs text-[#f7f2e7]/60">Address</span>
-                    <span className="font-medium">{CAFE_INFO.address}</span>
-                  </p>
-
-                  <p>
-                    <span className="block text-xs text-[#f7f2e7]/60">Phone</span>
-                    <a
-                      href={`tel:${CAFE_INFO.phone.replace(/\s/g, '')}`}
-                      className="inline-flex items-center gap-1.5 font-semibold text-[#f2a43a] hover:underline"
-                    >
-                      <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{CAFE_INFO.phone}</span>
-                    </a>
-                  </p>
-
-                  <p className="text-xs leading-relaxed text-[#f7f2e7]/70">
-                    Lightweight layout built for mountain connections—menu and seat hold
-                    stay quick even when network speeds dip.
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-[#f7f2e7]/10 bg-[#071c16]/75 p-4 text-xs leading-relaxed text-[#f7f2e7]/75">
-                <div className="flex items-start gap-2.5">
-                  <ShieldCheck
-                    className="mt-0.5 h-4 w-4 shrink-0 text-[#f2a43a]"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong className="font-semibold text-[#f7f2e7]">Guest privacy:</strong>{' '}
-                    We only ask for your name and phone number when placing an order or
-                    holding a seat so the counter team can prepare your pickup.
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {zonesWithFreeSeats.map((zone) => (
+              <div
+                key={zone.id}
+                className="rounded-2xl border border-stone-800 bg-stone-950/75 p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-stone-100">
+                    {zone.name}
+                  </h3>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      zone.freeSeats > 0
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : 'bg-stone-800 text-stone-400'
+                    }`}
+                  >
+                    {zone.freeSeats > 0
+                      ? `${zone.freeSeats} of ${zone.totalSeats} free`
+                      : 'Currently full'}
                   </span>
                 </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-stone-400">
+                  <span>Vibe: {zone.noiseLevel}</span>
+                  <span>•</span>
+                  <span>Avg prep: ~{zone.waitMinutes}m</span>
+                  {zone.hasPower && (
+                    <>
+                      <span>•</span>
+                      <span className="inline-flex items-center gap-1 text-amber-300">
+                        <Wifi className="h-3.5 w-3.5" />
+                        Power &amp; Wi-Fi
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
+            ))}
           </div>
         </section>
 
-        {/* 4. Finale CTA Strip */}
-        <section className="border-t border-white/10 bg-[#0f3d2e] py-12">
-          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-5 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="kc-display text-2xl font-bold text-[#f7f2e7] sm:text-3xl">
-                Ready for your cup?
-              </h2>
-              <p className="mt-1 text-sm text-[#f7f2e7]/80">
-                Browse the menu or place a pickup order and reserve your seat ahead.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Link
-                href="/menu"
-                className="rounded-full border border-[#f7f2e7]/25 px-5 py-2.5 text-sm font-semibold text-[#f7f2e7] transition hover:border-[#f2a43a] hover:text-[#f2a43a]"
-              >
-                Explore Menu
-              </Link>
-              <Link
-                href="/order"
-                className="rounded-full bg-[#f2a43a] px-5 py-2.5 text-sm font-bold text-[#0b2a22] transition hover:brightness-110"
-              >
-                Order &amp; Hold Seat
-              </Link>
-            </div>
+        {/* Contact & Quick Footer */}
+        <footer className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-stone-800/80 bg-stone-900/50 px-6 py-4 text-xs text-stone-400">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5 text-stone-300">
+              <Coffee className="h-4 w-4 text-amber-400" />
+              {CAFE_INFO.name}
+            </span>
+            {'phone' in CAFE_INFO && CAFE_INFO.phone && (
+              <span className="inline-flex items-center gap-1.5">
+                <Phone className="h-3.5 w-3.5 text-amber-400" />
+                {String(CAFE_INFO.phone)}
+              </span>
+            )}
           </div>
-        </section>
-      </main>
 
-      <Footer />
-    </div>
+          <Link
+            href="/menu"
+            className="font-semibold text-amber-400 hover:underline"
+          >
+            Start an Order →
+          </Link>
+        </footer>
+      </div>
+    </main>
   );
 }

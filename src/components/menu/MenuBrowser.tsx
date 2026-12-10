@@ -28,8 +28,22 @@ export function MenuBrowser({ categories, items }: MenuBrowserProps) {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const cartItems = useCart((state) => state.items);
-  const totalCount = cartItems.reduce((sum, entry) => sum + entry.qty, 0);
-  const subtotal = cartItems.reduce(
+
+  const validCartItems = useMemo(
+    () =>
+      (Array.isArray(cartItems) ? cartItems : []).filter(
+        (entry) =>
+          entry &&
+          entry.item &&
+          typeof entry.item.price === 'number' &&
+          typeof entry.qty === 'number' &&
+          entry.qty > 0
+      ),
+    [cartItems]
+  );
+
+  const totalCount = validCartItems.reduce((sum, entry) => sum + entry.qty, 0);
+  const subtotal = validCartItems.reduce(
     (sum, entry) => sum + entry.item.price * entry.qty,
     0
   );

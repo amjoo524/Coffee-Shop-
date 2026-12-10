@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { OrderCheckoutForm } from '@/components/orders/OrderCheckoutForm';
+import { OrderCheckoutForm } from '@/components/order/OrderCheckoutForm';
 import { CAFE_INFO } from '@/lib/mock-data';
 
 export default function OrdersPage() {
